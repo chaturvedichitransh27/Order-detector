@@ -1,6 +1,20 @@
-# Order Detector
+# Order Detector · E-commerce order review
 
-Order Detector is a Django-based e-commerce risk review workspace. It highlights unusual order patterns, explains the score through recorded evidence, and helps a human reviewer document an investigation. It is a decision-support tool: it never automatically labels an order fraudulent or approves/rejects it.
+[Scoring rules](#risk-scoring) · [Local setup](#run-locally) · [REST API](#rest-api) · [Tests](#tests)
+
+Order Detector helps a reviewer investigate unusual orders. The dashboard shows which rules contributed to each score and keeps the evidence alongside the reviewer's notes.
+
+**Python · Django · Django REST Framework**
+
+### What a reviewer sees
+
+For a customer whose previous orders averaged ₹1,000, a new ₹2,500 order adds **25 points** for the amount. The smaller amount rule does not add another 15 points. The reviewer can inspect the order history and decide whether the change needs attention.
+
+| Responsibility | How it works |
+| --- | --- |
+| Scoring | Python rules assign points and save the signals behind the score. |
+| Explanation | An optional AI summary describes the evidence when requested. It has no role in scoring. |
+| Decision | The reviewer records notes and updates the review status. |
 
 ## Features
 
