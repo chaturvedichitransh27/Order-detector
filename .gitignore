@@ -56,3 +56,12 @@ __pycache__/
 *.py[cod]
 db.sqlite3
 staticfiles/
+
+# Keep secrets and runtime data out of Git
+.env.*
+!.env.example
+*.sqlite3-*
+*.db
+media/
+.pytest_cache/
+*.log
