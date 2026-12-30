@@ -1,20 +1,24 @@
 # Order Detector · E-commerce order review
 
-[Scoring rules](#risk-scoring) · [Local setup](#run-locally) · [REST API](#rest-api) · [Tests](#tests)
+[Try the scoring example](https://chaturvedichitransh27.github.io/chaturvedichitransh27/order-detector/) · [Scoring rules](#risk-scoring) · [Run Django](#run-locally) · [REST API](#rest-api) · [Tests](#tests)
 
-Order Detector helps a reviewer investigate unusual orders. The dashboard shows which rules contributed to each score and keeps the evidence alongside the reviewer's notes.
+Order Detector helps a reviewer investigate unusual orders. The dashboard shows why an order received its score and keeps the evidence alongside the reviewer’s notes.
 
-**Python · Django · Django REST Framework**
+**Python · Django REST Framework · SQLite or PostgreSQL · Optional Gemini explanations**  
+This is a fork of [Aahana Singh’s Order Detector](https://github.com/aahanasingh819-collab/Order-detector).
 
-### What a reviewer sees
+## Try a review in your browser
 
-For a customer whose previous orders averaged ₹1,000, a new ₹2,500 order adds **25 points** for the amount. The smaller amount rule does not add another 15 points. The reviewer can inspect the order history and decide whether the change needs attention.
+The [interactive example](https://chaturvedichitransh27.github.io/chaturvedichitransh27/order-detector/) uses fictional data and runs without an account or API key. It demonstrates the scoring rules. Run the Django app below for saved orders, notes and the REST API.
 
-| Responsibility | How it works |
+Suppose a returning customer usually spends ₹1,000. A ₹2,500 order earns **25 points**. A new delivery address adds **20**, making **45 (Medium)**. Change the amount to ₹2,400 and the total falls to 35. Only the largest matching amount rule counts.
+
+| Question | Start here |
 | --- | --- |
-| Scoring | Python rules assign points and save the signals behind the score. |
-| Explanation | An optional AI summary describes the evidence when requested. It has no role in scoring. |
-| Decision | The reviewer records notes and updates the review status. |
+| What triggers a signal? | [Python scoring rules](orders/services/risk_engine.py) and [boundary tests](orders/tests.py) |
+| What gets saved? | [Order and risk models](orders/models.py) and [fictional data generator](orders/management/commands/seed_orders.py) |
+| Can AI change the score? | No. The [optional explainer](orders/services/ai_explainer.py) summarizes evidence. |
+| Who decides what to do? | A reviewer saves notes and status changes through the [review endpoints](orders/api_views.py). |
 
 ## Features
 
@@ -28,13 +32,13 @@ For a customer whose previous orders averaged ₹1,000, a new ₹2,500 order add
 
 ## Risk scoring
 
-The score is recalculated by `orders/services/risk_engine.py` from available order and customer history. Each triggered signal adds a fixed amount:
+The score is recalculated by `orders/services/risk_engine.py` from available order and customer history. Each triggered signal adds a fixed number of points.
 
 | Observed signal | Points |
 | --- | ---: |
 | Order is at least 2.5× the customer's average previous order value | 25 |
 | Order is at least 1.7× that average (when the stronger amount signal does not apply) | 15 |
-| Delivery address has not appeared in the customer's previous orders | 20 |
+| Customer has earlier orders and none used this delivery address | 20 |
 | At least two other orders from the customer were placed in the prior 24 hours | 25 |
 | Three or more payment attempts were recorded | 20 |
 | Order was placed from 00:00 through 04:59 UTC | 15 |
@@ -49,7 +53,7 @@ The application continues to work without an API key. The explanation endpoint r
 
 ## Technology
 
-- Python 3.11
+- Python 3.12 in [CI](.github/workflows/django.yml)
 - Django 5.2
 - Django REST Framework
 - Django ORM with SQLite for local development
@@ -58,52 +62,69 @@ The application continues to work without an API key. The explanation endpoint r
 
 ## Run locally
 
-Create a virtual environment, install the dependencies, prepare the local SQLite database, and load synthetic orders:
+Use Git and Python 3.12. Start in a fresh terminal with `DATABASE_URL` unset to keep the demo on local SQLite. You can leave `GEMINI_API_KEY` unset. Choose one of the following setup blocks.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python manage.py migrate
-python manage.py seed_orders
-python manage.py runserver 0.0.0.0:8000
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/chaturvedichitransh27/Order-detector.git
+cd Order-detector
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-On Windows, use `.venv\Scripts\activate` instead. Open `http://127.0.0.1:8000/`. The development server's Django static-files handler serves the local CSS and JavaScript.
+### macOS or Linux
+
+```bash
+git clone https://github.com/chaturvedichitransh27/Order-detector.git
+cd Order-detector
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+
+### Both platforms
+
+```sh
+python -m pip install -r requirements.txt
+python manage.py check
+python manage.py migrate
+python manage.py seed_orders
+python manage.py runserver 127.0.0.1:8000
+```
+
+Open the [dashboard](http://127.0.0.1:8000/), select an order and compare its signals to the rules above. The [summary endpoint](http://127.0.0.1:8000/risk-api/v1/dashboard/summary/) should return order counts. If the dashboard is empty, check that you ran `seed_orders` against the same database. A normal rerun leaves existing orders alone.
 
 If Replit has installed the project Python packages, the same commands work there. The configured Order Detector workflow starts Django on its assigned port and applies migrations before serving the preview.
 
-To create a fresh fictional dataset, run:
+Only for a disposable local database, the following **deletes existing orders and customers** before reseeding.
 
 ```bash
 python manage.py seed_orders --reset
 ```
 
-`--reset` deletes existing order and customer rows before reseeding; do not use it if you need to retain investigation data.
-
 ## Environment variables
 
-Copy `.env.example` to `.env` for local development, or add secrets through Replit's Secrets tool. Never commit `.env`.
+For optional settings, use [.env.example](.env.example) as a reference. Keep existing `.env` files intact. Never commit `.env`.
 
 | Variable | Purpose |
 | --- | --- |
 | `DJANGO_SECRET_KEY` | Django signing key. Replit can use its existing `SESSION_SECRET` when this is not set. |
-| `DEBUG` | Set to `1` for local development; use `0` for production. |
+| `DEBUG` | Use `1` locally and `0` for production. |
 | `ALLOWED_HOSTS` | Comma-separated allowed host names. |
 | `CSRF_TRUSTED_ORIGINS` | Optional comma-separated trusted origins for deployments behind HTTPS. |
 | `GEMINI_API_KEY` | Optional secret used only by the on-demand explanation endpoint. |
 | `GEMINI_MODEL` | Optional model override; defaults to `gemini-3.6-flash`. |
 
-The example file contains a placeholder only. Add a real Gemini key as the `GEMINI_API_KEY` Replit Secret; never paste it into source code, templates, JavaScript, or logs.
+The example file contains a placeholder only. Add a real Gemini key as the `GEMINI_API_KEY` Replit Secret. Never paste it into source code, templates, JavaScript, or logs.
 
 ## REST API
 
-The API is under `/risk-api/v1/`:
+The [route definitions](orders/api_urls.py) use the prefix `/risk-api/v1/`.
 
 - `GET /orders/` — list and filter with `q`, `risk_level`, and `sort`
 - `GET /orders/{id}/` — retrieve an order and its related investigation data
 - `GET /orders/{id}/risk/` — retrieve score, level, and signals
-- `POST /orders/{id}/explanation/` — create or reuse an AI explanation; `{ "regenerate": true }` explicitly requests regeneration
+- `POST /orders/{id}/explanation/` — create or reuse an AI explanation. `{ "regenerate": true }` explicitly requests regeneration
 - `PATCH /orders/{id}/investigation/` — change status to `pending`, `under_review`, or `reviewed`
 - `POST /orders/{id}/notes/` — add a reviewer note
 - `GET /dashboard/summary/` — dashboard order and risk totals
@@ -112,9 +133,10 @@ All endpoint paths above are relative to `/risk-api/v1/`. The write endpoints re
 
 ## Tests
 
-Run the automated tests with:
+Stop the server with Ctrl+C. The first command checks just the scoring engine. The second runs the entire suite.
 
 ```bash
+python manage.py test orders.tests.RiskEngineTests
 python manage.py test
 ```
 
@@ -122,4 +144,4 @@ The tests cover score bounds and levels, signal calculation and persistence, das
 
 ## Deployment notes
 
-The development preview uses SQLite, `DEBUG=1`, and Django's development server. Before production deployment, set `DEBUG=0`, provide `DJANGO_SECRET_KEY`, `ALLOWED_HOSTS`, and HTTPS/CSRF origins, run `python manage.py check --deploy` and `python manage.py collectstatic --noinput`, and serve `config.wsgi:application` with Gunicorn. SQLite is intended for local/demo use; choose a persistent production database and backup plan before operating with real orders or investigation notes. No real customer data is included in the seed dataset. Treat the prototype as a demo; validate access controls and data handling before processing actual customer records.
+The development preview uses SQLite, `DEBUG=1`, and Django's development server. Before production deployment, set `DEBUG=0`, provide `DJANGO_SECRET_KEY`, `ALLOWED_HOSTS`, and HTTPS/CSRF origins, run `python manage.py check --deploy` and `python manage.py collectstatic --noinput`, and serve `config.wsgi:application` with Gunicorn. SQLite is intended for local/demo use. Choose a persistent production database and backup plan before operating with real orders or investigation notes. No real customer data is included in the seed dataset. Treat the prototype as a demo. Validate access controls and data handling before processing actual customer records.
